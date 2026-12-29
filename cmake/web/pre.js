@@ -20,10 +20,13 @@ Module['preRun'].push(function () {
 
     // Synchronise IDBFS from the persistent store (populate=true means
     // "load existing data into the in-memory VFS before the game starts").
+    // The run dependency holds main() back until the data is there.
+    addRunDependency('idbfs-load');
     FS.syncfs(true, function (err) {
         if (err) {
             console.warn('IDBFS preRun sync failed:', err);
         }
+        removeRunDependency('idbfs-load');
     });
 });
 

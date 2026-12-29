@@ -4,31 +4,27 @@
 
 **Mobile Eggbert** is a C++ port of *Speedy Blupi*, originally a Windows Phone XNA game (2013).
 The port path was: original C# → decompiled with ILSpy → migrated to MonoGame → migrated to C++
-→ migrated from MonoGame to **CNA**.
+→ migrated from MonoGame to CNA → migrated from CNA to **xna-cpp**.
 
-**CNA** is an XNA 4.0-compatible C++ framework built on SDL3. It lives at:
+**xna-cpp** implements the subset of XNA 4.0 that this game uses, on top of SDL3 (SDL_Renderer
+only). It is a reduced copy of CNA and keeps its `CNA::` helpers. It lives at:
 ```
-/rv/data/development/github.com/openeggbert/cna
-```
-
-**SharpRuntime** is the C++ reimplementation of .NET base-class types (System.Math, System.String,
-EventHandler, IDisposable, primitive type aliases, etc.). It lives at:
-```
-/rv/data/development/github.com/openeggbert/sharp-runtime
+xna-cpp/
 ```
 
-For CNA-specific coding rules (namespaces, XNA API compliance, C# property conventions, type
-aliases, events, visibility mapping, etc.) see:
+**dotnet-cpp** implements the subset of the .NET base-class types (System.Math, System.String,
+EventHandler, primitive type aliases, etc.) that the game and xna-cpp use. It is a reduced copy of
+sharp-runtime and keeps its `SharpRuntime::` namespace. It lives at:
 ```
-/rv/data/development/github.com/openeggbert/cna/CLAUDE.md
+dotnet-cpp/
 ```
 
 ---
 
-## SharpRuntime Dependency Rule
+## dotnet-cpp Dependency Rule
 
-**If something needed by this project or by CNA does not yet exist in sharp-runtime, it must be
-added to sharp-runtime — not worked around in-place.**
+**If something needed by this project or by xna-cpp does not yet exist in dotnet-cpp, it must be
+added to dotnet-cpp — not worked around in-place.**
 
 This applies to:
 - .NET primitive type aliases (`bytecs`, `intcs`, `String`, etc.)
@@ -36,7 +32,7 @@ This applies to:
 - Any BCL behaviour required for correct XNA API compliance
 
 Add a minimal, correctly-named stub or full implementation in the appropriate
-`include/System/` or `src/System/` path inside the sharp-runtime repo. Never use a raw C++ type
+`include/System/` or `src/System/` path inside `dotnet-cpp/`. Never use a raw C++ type
 as a substitute on the XNA API surface.
 
 ---
@@ -45,17 +41,13 @@ as a substitute on the XNA API surface.
 
 Default debug build:
 ```bash
-cmake --build cmake-build-debug --target WindowsPhoneSpeedyBlupi
+cmake --preset linux-sdl-renderer
+cmake --build --preset linux-sdl-renderer --parallel 8
 ```
 
-Vulkan build:
+Submodules must be initialised before the first build:
 ```bash
-cmake --build cmake-build-vulkan --target WindowsPhoneSpeedyBlupi
-```
-
-Submodules must be initialised before first build:
-```bash
-git submodule update --init --recursive
+git submodule update --init
 ```
 
 ---
@@ -63,6 +55,8 @@ git submodule update --init --recursive
 ## Source Layout
 
 ```
+dotnet-cpp/                        — .NET subset (static library)
+xna-cpp/                           — XNA 4.0 subset (static library); SDL is in third_party/
 include/WindowsPhoneSpeedyBlupi/   — all .hpp headers
   decor/                           — DecorAction, DoorKeyFlags, ObjectType
   def/                             — BlupiAction, Direction, GameSpeed, …

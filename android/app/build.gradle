@@ -24,11 +24,7 @@ android {
             cmake {
                 // Pass Android platform and C++ STL config.
                 arguments "-DANDROID_PLATFORM=android-21",
-                          "-DANDROID_STL=c++_static",
-                          // Disable sharp-runtime and CNA tests (they use gtest
-                          // which is not needed in the APK build).
-                          "-DCNA_BUILD_TESTS=OFF",
-                          "-DSHARP_RUNTIME_BUILD_TESTS=OFF"
+                          "-DANDROID_STL=c++_static"
                 abiFilters 'arm64-v8a', 'x86_64'
             }
         }
@@ -97,7 +93,7 @@ android {
             assets.srcDirs = ['src/main/assets']
             java.srcDirs = [
                 // SDL3 Java glue (SDLActivity, SDLAudioManager, etc.)
-                '../../../cna/third_party/SDL/android-project/app/src/main/java',
+                '../../xna-cpp/third_party/SDL/android-project/app/src/main/java',
                 // Game-specific Java (just the minimal stub subclassing SDLActivity)
                 'src/main/java'
             ]

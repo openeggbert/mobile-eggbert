@@ -1,0 +1,8 @@
+[submodule "xna-cpp/third_party/SDL"]
+	path = xna-cpp/third_party/SDL
+	url = https://github.com/libsdl-org/SDL.git
+	shallow = true
+[submodule "xna-cpp/third_party/SDL_mixer"]
+	path = xna-cpp/third_party/SDL_mixer
+	url = https://github.com/libsdl-org/SDL_mixer.git
+	shallow = true

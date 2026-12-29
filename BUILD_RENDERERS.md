@@ -1,3 +1,6 @@
+> **Historical:** this report describes the former CNA-based build. The game now uses xna-cpp with
+> SDL_Renderer only; see [README.md](README.md) for the current presets.
+
 # Renderer build verification — 2026-09-28
 
 All 22 requested variants configured, compiled and linked successfully after restoring the

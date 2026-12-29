@@ -28,13 +28,13 @@ Android APK using SDL3, the Android NDK, and CMake.
 ## Clone and initialise submodules
 
 ```bash
-git clone <repository-url> speedy-blupi-2013
-cd speedy-blupi-2013
-git submodule update --init --recursive
+git clone <repository-url> mobile-eggbert
+cd mobile-eggbert
+git submodule update --init
 ```
 
-The vendored SDL3 / SDL_image / SDL_mixer sources are required.  They live under
-`mobile-eggbert/../cna/third_party/`.
+The vendored SDL3 / SDL_mixer sources are required.  They live under
+`mobile-eggbert/xna-cpp/third_party/`.
 
 ---
 

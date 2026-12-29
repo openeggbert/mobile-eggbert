@@ -15,50 +15,8 @@ set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-# CNA owns the compile-time renderer registry, platform validation and defaults. Consumers select
-# one of its public renderer identities with -DCNA_GRAPHICS_RENDERER=<name>. Keeping the registry in
-# one place means a new CNA renderer is immediately available to Mobile Eggbert without another
-# hard-coded list here falling out of sync.
-
-# CNA's own unit tests and demo/example applications are not part of this game and pull in
-# hundreds of extra translation units. A plain (non-cache) set() turns them off because CMP0077
-# is NEW at cmake_minimum_required(3.21), so CNA's option() calls honour it.
-option(MOBILE_EGGBERT_BUILD_CNA_TESTS "Also build cna's own unit tests and example apps" OFF)
-if(NOT MOBILE_EGGBERT_BUILD_CNA_TESTS)
-    set(CNA_BUILD_TESTS OFF)
-    set(CNA_BUILD_EXAMPLES OFF)
-endif()
-
-# CNA currently composes GamerServices and Net behind one switch. The game needs Guide from
-# GamerServices, so composition must stay enabled; the Net target is not linked into the game.
-set(CNA_ENABLE_NET ON)
-
-# CNA's selected renderer currently declares this framework-wide sharp-runtime component set.
-# Mobile Eggbert additionally uses isolated storage directly for save games. Selecting this
-# closure prevents sharp-runtime's add_subdirectory fallback from enabling all optional modules.
-set(SHARP_RUNTIME_COMPONENTS
-    "Core.Base;IO;Collections.Core;Collections.ObjectModel;Runtime;Threading;Text;Globalization;Storage;IO.IsolatedStorage;Security.Cryptography"
-    CACHE STRING "Sharp Runtime components required by Mobile Eggbert and CNA")
-
-set(MOBILE_EGGBERT_CNA_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../libcna/cna" CACHE PATH
-    "Path to the CNA checkout consumed by Mobile Eggbert")
-if(NOT EXISTS "${MOBILE_EGGBERT_CNA_ROOT}/CMakeLists.txt")
-    message(FATAL_ERROR
-        "mobile-eggbert: CNA checkout not found at '${MOBILE_EGGBERT_CNA_ROOT}'. "
-        "Clone CNA into ../../libcna/cna or set -DMOBILE_EGGBERT_CNA_ROOT=<path>.")
-endif()
-add_subdirectory("${MOBILE_EGGBERT_CNA_ROOT}" CNA)
-# No include_directories() for CNA here: each modules/<name>/ owns its include root, and the
-# module targets below propagate the required include paths through their dependency closure.
-
-# sharp-runtime's native RandomAccess helpers are intentionally unavailable on Emscripten. The
-# current IO module still compiles those internal helpers, so its strict -Werror policy turns the
-# resulting unused-function diagnostic into a consumer build failure. Keep warnings enabled and
-# relax only that diagnostic for the affected dependency target until sharp-runtime guards the
-# native-only helpers itself.
-if(EMSCRIPTEN AND TARGET sharp_runtime_io)
-    target_compile_options(sharp_runtime_io PRIVATE -Wno-error=unused-function)
-endif()
+# The part of XNA 4.0 the game uses, on top of SDL3 and dotnet-cpp.
+add_subdirectory(xna-cpp)
 
 file(GLOB_RECURSE SOURCES "src/*.cpp")
 
@@ -68,11 +26,7 @@ file(GLOB_RECURSE SOURCES "src/*.cpp")
 if(ANDROID)
     set(_game_target main)
     add_library(${_game_target} SHARED ${SOURCES}
-            include/WindowsPhoneSpeedyBlupi/def/Direction.hpp
-            # CNA/Misc.hpp moved to modules/runtime/ with cna's physical module layout; the old
-            # include/CNA/Misc.hpp path no longer exists and made this branch fail with
-            # "Cannot find source file" on every Android configure.
-            "${MOBILE_EGGBERT_CNA_ROOT}/modules/runtime/include/CNA/Misc.hpp")
+            include/WindowsPhoneSpeedyBlupi/def/Direction.hpp)
 else()
     set(_game_target WindowsPhoneSpeedyBlupi)
     add_executable(${_game_target} ${SOURCES})
@@ -84,26 +38,7 @@ endif()
 
 target_include_directories(${_game_target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
 
-# Link only the CNA modules whose public APIs the game uses. Their PUBLIC dependency closure brings
-# in graphics, input, audio, content, storage and the selected renderer; Net and CNAEXT stay out of
-# the executable. CNA's module graph also declares its static-library cycles, so consumers no
-# longer need renderer-specific linker groups.
-target_link_libraries(${_game_target} PRIVATE
-    CNA::Runtime
-    CNA::Devices
-    CNA::GamerServices
-    SharpRuntime::IO.IsolatedStorage
-)
-
-if(ANDROID)
-    # Entrypoint.hpp includes SDL_main.h on Android, so SDL's headers are a direct compile-time
-    # dependency here in addition to the transitive native-library dependency from CNA.
-    find_package(SDL3 REQUIRED CONFIG)
-    target_link_libraries(${_game_target} PRIVATE SDL3::SDL3 android log)
-    if(TARGET SDL3::SDL3main)
-        target_link_libraries(${_game_target} PRIVATE SDL3::SDL3main)
-    endif()
-endif()
+target_link_libraries(${_game_target} PRIVATE XnaCpp::XnaCpp)
 
 if(ANDROID)
     # ---------------------------------------------------------------------------
@@ -123,9 +58,7 @@ elseif(EMSCRIPTEN)
     #
     # Save data is persisted via IDBFS mounted at /save (see StoragePaths.cpp).
     # The JS shell code mounts IDBFS after Module init and before the game loop.
-    # CNA's module targets propagate the exception ABI. Blocking Game::Run() additionally needs
-    # Asyncify on the final application so the browser can render while the caller stays alive.
-    target_link_libraries(${_game_target} PRIVATE CNA::EmscriptenAsyncify)
+    # xna-cpp propagates the exception and Asyncify options.
     target_link_options(${_game_target} PRIVATE
         -sALLOW_MEMORY_GROWTH=1
         -sSTACK_SIZE=1048576
@@ -139,18 +72,10 @@ elseif(EMSCRIPTEN)
         "SHELL:--preload-file ${CMAKE_SOURCE_DIR}/Content/sounds@/Content/sounds"
         "SHELL:--preload-file ${CMAKE_SOURCE_DIR}/worlds@/worlds"
     )
-    if(CNA_GRAPHICS_RENDERER STREQUAL "WEBGL1")
-        target_link_options(${_game_target} PRIVATE
-            "-sMIN_WEBGL_VERSION=1"
-            "-sMAX_WEBGL_VERSION=1"
-        )
-    elseif(CNA_GRAPHICS_RENDERER STREQUAL "WEBGL2"
-            OR CNA_GRAPHICS_RENDERER STREQUAL "SDL_RENDERER")
-        target_link_options(${_game_target} PRIVATE
-            "-sMIN_WEBGL_VERSION=2"
-            "-sMAX_WEBGL_VERSION=2"
-        )
-    endif()
+    target_link_options(${_game_target} PRIVATE
+        "-sMIN_WEBGL_VERSION=2"
+        "-sMAX_WEBGL_VERSION=2"
+    )
 else()
     # Native desktop: copy Content directory next to the executable.
     set(MOBILE_EGGBERT_CONTENT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/Content")
@@ -162,15 +87,6 @@ else()
                 "$<TARGET_FILE_DIR:${_game_target}>/Content"
                 COMMENT "Copying game content next to executable")
     endif()
-    if(CNA_GRAPHICS_RENDERER STREQUAL "WEBGPU" AND CNA_WEBGPU_RUNTIME_LIBRARY)
-        add_custom_command(TARGET ${_game_target} POST_BUILD
-                COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                "${CNA_WEBGPU_RUNTIME_LIBRARY}" "$<TARGET_FILE_DIR:${_game_target}>"
-                COMMENT "Copying wgpu-native runtime next to game executable")
-        if(UNIX AND NOT APPLE)
-            set_property(TARGET ${_game_target} APPEND PROPERTY BUILD_RPATH "$ORIGIN")
-        endif()
-    endif()
     if(EXISTS "${MOBILE_EGGBERT_WORLDS_DIR}")
         add_custom_command(TARGET ${_game_target} POST_BUILD
                 COMMAND ${CMAKE_COMMAND} -E copy_directory
@@ -181,23 +97,24 @@ else()
 endif() # ANDROID / EMSCRIPTEN / desktop
 
 if(WIN32)
-    cna_copy_sdl_runtime(${_game_target})
     set(_mobile_eggbert_compiler_runtime_dlls)
     if(MINGW)
         # GCC 14's MinGW C++23 type_info implementation cannot link with static libstdc++.
         # Ship the matching compiler runtimes so the game can run without a toolchain in PATH.
-        foreach(_mobile_eggbert_runtime_dll IN ITEMS libgcc_s_seh-1.dll libstdc++-6.dll)
+        foreach(_mobile_eggbert_runtime_dll IN ITEMS
+                libgcc_s_seh-1.dll libstdc++-6.dll libwinpthread-1.dll)
             execute_process(
                 COMMAND "${CMAKE_CXX_COMPILER}" "-print-file-name=${_mobile_eggbert_runtime_dll}"
                 OUTPUT_VARIABLE _mobile_eggbert_runtime_path
                 OUTPUT_STRIP_TRAILING_WHITESPACE)
-            if(NOT EXISTS "${_mobile_eggbert_runtime_path}")
+            if(EXISTS "${_mobile_eggbert_runtime_path}")
+                list(APPEND _mobile_eggbert_compiler_runtime_dlls "${_mobile_eggbert_runtime_path}")
+            elseif(NOT _mobile_eggbert_runtime_dll STREQUAL "libwinpthread-1.dll")
+                # libwinpthread exists, and is needed, only with the posix thread model.
                 message(FATAL_ERROR "MinGW runtime DLL not found: ${_mobile_eggbert_runtime_dll}")
             endif()
-            list(APPEND _mobile_eggbert_compiler_runtime_dlls "${_mobile_eggbert_runtime_path}")
         endforeach()
     endif()
-    # Imported dependency targets also cover system-SDL builds and libcurl's interface alias.
     add_custom_command(TARGET ${_game_target} POST_BUILD
         COMMAND ${CMAKE_COMMAND}
             "-DRUNTIME_DLLS=${_mobile_eggbert_compiler_runtime_dlls};$<TARGET_RUNTIME_DLLS:${_game_target}>"
@@ -205,10 +122,6 @@ if(WIN32)
             -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/CopyRuntimeDlls.cmake"
         COMMENT "Copying Windows runtime DLLs next to game executable"
         VERBATIM)
-endif()
-
-if(MINGW)
-    cna_copy_mingw_runtime(${_game_target})
 endif()
 
 find_package(Doxygen)
